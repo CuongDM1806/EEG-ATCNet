@@ -169,6 +169,31 @@ The following packages are required:
 ## Dataset 
 The [BCI Competition IV-2a](https://www.bbci.de/competition/iv/#dataset2a) dataset needs to be downloaded, and the data path should be set in the 'data_path' variable in the [*main_TrainValTest.py*](https://github.com/Altaheri/EEG-ATCNet/blob/main/main_TrainValTest.py) file. The dataset can be downloaded from [here](http://bnci-horizon-2020.eu/database/data-sets).
 
+### Command-line BCI-IV-2a LOSO training
+
+The dataset root must contain `s1/` through `s9/`, with `A01T.mat` and
+`A01E.mat` under `s1/`, and the corresponding files for the other subjects.
+
+Run subject-independent cross-subject evaluation with:
+
+```bash
+python main_TrainValTest.py \
+  --dataset BCI2a \
+  --data-path "/path/to/BCI2a" \
+  --loso \
+  --model ATCNet \
+  --epochs 500 \
+  --batch-size 64 \
+  --runs 1 \
+  --mode train-test \
+  --results-path results_bci2a_loso
+```
+
+Use `python main_TrainValTest.py --help` to list all options. In LOSO mode,
+both sessions of the held-out subject form the test fold, while both sessions
+of the other eight subjects form the training pool. No held-out-subject data
+is used for training.
+
 ---
 
 ## References

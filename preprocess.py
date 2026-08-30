@@ -151,13 +151,12 @@ def load_BCI2a_data(data_path, subject, training, all_trials = True):
 
 #%%
 import json
-from mne.io import read_raw_edf
 from dateutil.parser import parse
 import glob as glob
 from datetime import datetime
 
-def load_CS2R_data_v2(data_path, subject, training, 
-                      classes_labels =  ['Fingers', 'Wrist','Elbow','Rest'], 
+def load_CS2R_data_v2(data_path, subject, training,
+                      classes_labels =  ['Fingers', 'Wrist','Elbow','Rest'],
                       all_trials = True):
     """ Loading training/testing data for the CS2R motor imagery dataset
     for a specific subject        
@@ -175,6 +174,9 @@ def load_CS2R_data_v2(data_path, subject, training,
             classes of motor imagery returned by the method (default: all) 
     """
     
+    # MNE is only required for CS2R; BCI2a users should not need to install it.
+    from mne.io import read_raw_edf
+
     # Get all subjects files with .edf format.
     subjectFiles = glob.glob(data_path + 'S_*/')
     

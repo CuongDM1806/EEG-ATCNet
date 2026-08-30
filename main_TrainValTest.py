@@ -19,6 +19,7 @@ Author:  Hamdi Altaheri
 #%%
 import os
 import sys
+import argparse
 import shutil
 import time
 import numpy as np
@@ -144,7 +145,7 @@ def train(dataset_conf, train_conf, results_path):
             filepath = results_path + '/saved models/run-{}'.format(train+1)
             if not os.path.exists(filepath):
                 os.makedirs(filepath)        
-            filepath = filepath + '/subject-{}.h5'.format(sub+1)
+            filepath = filepath + '/subject-{}.weights.h5'.format(sub+1)
             
             # Create the model
             model = getModel(model_name, dataset_conf, from_logits)
@@ -192,7 +193,7 @@ def train(dataset_conf, train_conf, results_path):
         
         # Store the path of the best model among several runs
         best_run = np.argmax(acc[sub,:])
-        filepath = '/saved models/run-{}/subject-{}.h5'.format(best_run+1, sub+1)+'\n'
+        filepath = '/saved models/run-{}/subject-{}.weights.h5'.format(best_run+1, sub+1)+'\n'
         best_models.write(filepath)
 
         # Plot Learning curves 
@@ -259,7 +260,7 @@ def test(model, dataset_conf, results_path, allRuns = True):
         # Iteration over runs (seeds) 
         for seed in range(len(runs)): 
             # Load the model of the seed.
-            model.load_weights('{}/saved models/{}/subject-{}.h5'.format(results_path, runs[seed], sub+1))
+            model.load_weights('{}/saved models/{}/subject-{}.weights.h5'.format(results_path, runs[seed], sub+1))
             
             inference_time = time.time()
             # Predict MI task
@@ -368,10 +369,58 @@ def getModel(model_name, dataset_conf, from_logits = False):
 
     return model
     
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Train and evaluate EEG models with Train-Val-Test splitting."
+    )
+    parser.add_argument(
+        "--dataset", choices=["BCI2a", "HGD", "CS2R"], default="BCI2a"
+    )
+    parser.add_argument(
+        "--data-path",
+        type=str,
+        default=None,
+        help="Dataset root. For BCI2a it must contain s1/ ... s9/.",
+    )
+    parser.add_argument(
+        "--loso",
+        action="store_true",
+        help="Use leave-one-subject-out (subject-independent) evaluation.",
+    )
+    parser.add_argument(
+        "--model",
+        choices=[
+            "ATCNet",
+            "TCNet_Fusion",
+            "EEGTCNet",
+            "EEGNet",
+            "EEGNeX",
+            "DeepConvNet",
+            "ShallowConvNet",
+            "MBEEG_SENet",
+        ],
+        default="ATCNet",
+    )
+    parser.add_argument("--epochs", type=int, default=500)
+    parser.add_argument("--batch-size", type=int, default=64)
+    parser.add_argument("--lr", type=float, default=0.001)
+    parser.add_argument("--runs", type=int, default=1, help="Number of seeds.")
+    parser.add_argument("--patience", type=int, default=100)
+    parser.add_argument(
+        "--mode",
+        choices=["train", "test", "train-test"],
+        default="train-test",
+    )
+    parser.add_argument("--results-path", type=str, default="results")
+    parser.add_argument("--learn-curves", action="store_true")
+    parser.add_argument("--no-standardize", action="store_true")
+    return parser.parse_args()
+
+
 #%%
-def run():
-    # Define dataset parameters
-    dataset = 'HGD' # Options: 'BCI2a','HGD', 'CS2R'
+def run(args=None):
+    args = parse_args() if args is None else args
+    dataset = args.dataset
     
     if dataset == 'BCI2a': 
         in_samples = 1125
@@ -379,14 +428,14 @@ def run():
         n_sub = 9
         n_classes = 4
         classes_labels = ['Left hand', 'Right hand','Foot','Tongue']
-        data_path = os.path.expanduser('~') + '/BCI Competition IV/BCI Competition IV-2a/BCI Competition IV 2a mat/'
+        default_data_path = os.path.expanduser('~') + '/BCI Competition IV/BCI Competition IV-2a/BCI Competition IV 2a mat/'
     elif dataset == 'HGD': 
         in_samples = 1125
         n_channels = 44
         n_sub = 14
         n_classes = 4
         classes_labels = ['Right Hand', 'Left Hand','Rest','Feet']     
-        data_path = os.path.expanduser('~') + '/mne_data/MNE-schirrmeister2017-data/robintibor/high-gamma-dataset/raw/master/data/'
+        default_data_path = os.path.expanduser('~') + '/mne_data/MNE-schirrmeister2017-data/robintibor/high-gamma-dataset/raw/master/data/'
     elif dataset == 'CS2R': 
         in_samples = 1125
         # in_samples = 576
@@ -396,29 +445,48 @@ def run():
         # classes_labels = ['Fingers', 'Wrist','Elbow','Rest']     
         classes_labels = ['Fingers', 'Wrist','Elbow']     
         # classes_labels = ['Fingers', 'Elbow']     
-        data_path = os.path.expanduser('~') + '/CS2R MI EEG dataset/all/EDF - Cleaned - phase one (remove extra runs)/two sessions/'
+        default_data_path = os.path.expanduser('~') + '/CS2R MI EEG dataset/all/EDF - Cleaned - phase one (remove extra runs)/two sessions/'
     else:
         raise Exception("'{}' dataset is not supported yet!".format(dataset))
         
+    data_path = os.path.abspath(os.path.expanduser(args.data_path or default_data_path))
+    data_path = os.path.join(data_path, "")
+    if not os.path.isdir(data_path):
+        raise FileNotFoundError(
+            "Dataset directory not found: {}. Pass the correct path with "
+            "--data-path.".format(data_path)
+        )
+
     # Create a folder to store the results of the experiment
-    results_path = os.getcwd() + "/results"
+    results_path = os.path.abspath(os.path.expanduser(args.results_path))
     if not  os.path.exists(results_path):
       os.makedirs(results_path)   # Create a new directory if it does not exist 
       
     # Set dataset paramters 
     dataset_conf = { 'name': dataset, 'n_classes': n_classes, 'cl_labels': classes_labels,
                     'n_sub': n_sub, 'n_channels': n_channels, 'in_samples': in_samples,
-                    'data_path': data_path, 'isStandard': True, 'LOSO': False}
+                    'data_path': data_path, 'isStandard': not args.no_standardize,
+                    'LOSO': args.loso}
     # Set training hyperparamters
-    train_conf = { 'batch_size': 64, 'epochs': 500, 'patience': 100, 'lr': 0.001,'n_train': 1,
-                  'LearnCurves': True, 'from_logits': False, 'model':'ATCNet'}
-           
+    train_conf = { 'batch_size': args.batch_size, 'epochs': args.epochs,
+                  'patience': args.patience, 'lr': args.lr, 'n_train': args.runs,
+                  'LearnCurves': args.learn_curves, 'from_logits': False,
+                  'model': args.model}
+
+    print("Dataset: {} | model: {} | LOSO: {}".format(
+        dataset, args.model, args.loso
+    ))
+    print("Data path: {}".format(data_path))
+    print("Results path: {}".format(results_path))
+
     # Train the model
-    # train(dataset_conf, train_conf, results_path)
+    if args.mode in ("train", "train-test"):
+        train(dataset_conf, train_conf, results_path)
 
     # Evaluate the model based on the weights saved in the '/results' folder
-    model = getModel(train_conf.get('model'), dataset_conf)
-    test(model, dataset_conf, results_path)    
+    if args.mode in ("test", "train-test"):
+        model = getModel(train_conf.get('model'), dataset_conf)
+        test(model, dataset_conf, results_path)
 
 #%%
 if __name__ == "__main__":
