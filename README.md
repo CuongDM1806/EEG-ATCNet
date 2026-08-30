@@ -183,7 +183,8 @@ python main_TrainValTest.py \
   --loso \
   --model ATCNet \
   --epochs 500 \
-  --batch-size 64 \
+  --batch-size 48 \
+  --verbose 2 \
   --runs 1 \
   --mode train-test \
   --results-path results_bci2a_loso

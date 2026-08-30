@@ -108,7 +108,8 @@ def train(dataset_conf, train_conf, results_path):
     LearnCurves = train_conf.get('LearnCurves') # Plot Learning Curves?
     n_train = train_conf.get('n_train')
     model_name = train_conf.get('model')
-    from_logits = train_conf.get('from_logits') 
+    from_logits = train_conf.get('from_logits')
+    verbose = train_conf.get('verbose', 2)
 
     # Initialize variables
     acc = np.zeros((n_sub, n_train))
@@ -140,6 +141,11 @@ def train(dataset_conf, train_conf, results_path):
             
             # Get the current 'IN' time to calculate the 'run' training time
             in_run = time.time()
+            print(
+                'Subject {} | seed {} | epochs={} | batch_size={} | lr={}'.format(
+                    sub + 1, train + 1, epochs, batch_size, lr
+                )
+            )
             
             # Create folders and files to save trained models for all runs
             filepath = results_path + '/saved models/run-{}'.format(train+1)
@@ -161,8 +167,9 @@ def train(dataset_conf, train_conf, results_path):
                 ReduceLROnPlateau(monitor="val_loss", factor=0.90, patience=20, verbose=0, min_lr=0.0001),  
                 # EarlyStopping(monitor='val_loss', verbose=1, mode='min', patience=patience)
             ]
-            history = model.fit(X_train, y_train_onehot, validation_data=(X_val, y_val_onehot), 
-                                epochs=epochs, batch_size=batch_size, callbacks=callbacks, verbose=0)
+            history = model.fit(X_train, y_train_onehot, validation_data=(X_val, y_val_onehot),
+                                epochs=epochs, batch_size=batch_size,
+                                callbacks=callbacks, verbose=verbose)
            
             # Evaluate the performance of the trained model based on the validation data
             # Here we load the Trained weights from the file saved in the hard 
@@ -402,9 +409,16 @@ def parse_args():
         default="ATCNet",
     )
     parser.add_argument("--epochs", type=int, default=500)
-    parser.add_argument("--batch-size", type=int, default=64)
+    parser.add_argument("--batch-size", type=int, default=48)
     parser.add_argument("--lr", type=float, default=0.001)
     parser.add_argument("--runs", type=int, default=1, help="Number of seeds.")
+    parser.add_argument(
+        "--verbose",
+        type=int,
+        choices=[0, 1, 2],
+        default=2,
+        help="Keras logging: 0=silent, 1=progress bar, 2=one line per epoch.",
+    )
     parser.add_argument("--patience", type=int, default=100)
     parser.add_argument(
         "--mode",
@@ -471,7 +485,7 @@ def run(args=None):
     train_conf = { 'batch_size': args.batch_size, 'epochs': args.epochs,
                   'patience': args.patience, 'lr': args.lr, 'n_train': args.runs,
                   'LearnCurves': args.learn_curves, 'from_logits': False,
-                  'model': args.model}
+                  'model': args.model, 'verbose': args.verbose}
 
     print("Dataset: {} | model: {} | LOSO: {}".format(
         dataset, args.model, args.loso
