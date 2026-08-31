@@ -177,7 +177,7 @@ The dataset root must contain `s1/` through `s9/`, with `A01T.mat` and
 Run subject-independent cross-subject evaluation with:
 
 ```bash
-python main_TrainValTest.py \
+python -u main_TrainValTest.py \
   --dataset BCI2a \
   --data-path "/path/to/BCI2a" \
   --loso \

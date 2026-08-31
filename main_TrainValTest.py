@@ -119,18 +119,34 @@ def train(dataset_conf, train_conf, results_path):
     # for sub in range(n_sub-1, n_sub): # (num_sub): for all subjects, (i-1,i): for the ith subject.
     for sub in range(n_sub): # (num_sub): for all subjects, (i-1,i): for the ith subject.
 
-        print('\nTraining on subject ', sub+1)
+        print('\nTraining on subject {}'.format(sub + 1), flush=True)
         log_write.write( '\nTraining on subject '+ str(sub+1) +'\n')
         # Initiating variables to save the best subject accuracy among multiple runs.
         BestSubjAcc = 0 
         bestTrainingHistory = [] 
         
-        # Get training and validation data
+        # Loading and standardizing eight source subjects can take a while in
+        # LOSO mode, so report progress before the first epoch starts.
+        print('Loading and preprocessing LOSO fold...', flush=True)
         X_train, _, y_train_onehot, _, _, _ = get_data(
             data_path, sub, dataset, LOSO = LOSO, isStandard = isStandard)
+        print(
+            'Loaded source pool: X={} | y={}'.format(
+                X_train.shape, y_train_onehot.shape
+            ),
+            flush=True,
+        )
          
         # Divide the training data into training and validation
-        X_train, X_val, y_train_onehot, y_val_onehot = train_test_split(X_train, y_train_onehot, test_size=0.2, random_state=42)       
+        X_train, X_val, y_train_onehot, y_val_onehot = train_test_split(
+            X_train, y_train_onehot, test_size=0.2, random_state=42
+        )
+        print(
+            'Train/val split: train={} | val={}'.format(
+                X_train.shape, X_val.shape
+            ),
+            flush=True,
+        )
         
         # Iteration over multiple runs 
         for train in range(n_train): # How many repetitions of training for subject i.
@@ -144,7 +160,8 @@ def train(dataset_conf, train_conf, results_path):
             print(
                 'Subject {} | seed {} | epochs={} | batch_size={} | lr={}'.format(
                     sub + 1, train + 1, epochs, batch_size, lr
-                )
+                ),
+                flush=True,
             )
             
             # Create folders and files to save trained models for all runs
