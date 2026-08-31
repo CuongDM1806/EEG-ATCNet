@@ -22,10 +22,38 @@ import sys
 import argparse
 import shutil
 import time
+
+print(
+    "[startup] Python={} | executable={} | cwd={}".format(
+        sys.version.split()[0], sys.executable, os.getcwd()
+    ),
+    flush=True,
+)
+
+_import_started_at = time.perf_counter()
+print("[startup] Importing NumPy and Matplotlib...", flush=True)
 import numpy as np
 import matplotlib.pyplot as plt
-import tensorflow as tf
+print(
+    "[startup] NumPy/Matplotlib ready ({:.1f}s)".format(
+        time.perf_counter() - _import_started_at
+    ),
+    flush=True,
+)
 
+_import_started_at = time.perf_counter()
+print("[startup] Importing TensorFlow...", flush=True)
+import tensorflow as tf
+print(
+    "[startup] TensorFlow {} ready ({:.1f}s) | GPUs={}".format(
+        tf.__version__,
+        time.perf_counter() - _import_started_at,
+        tf.config.list_physical_devices("GPU"),
+    ),
+    flush=True,
+)
+
+print("[startup] Importing Keras callbacks and scikit-learn...", flush=True)
 from tensorflow.keras.optimizers import Adam
 from tensorflow.keras.losses import CategoricalCrossentropy
 from tensorflow.keras.callbacks import ModelCheckpoint, EarlyStopping, ReduceLROnPlateau
@@ -33,8 +61,16 @@ from sklearn.metrics import confusion_matrix, accuracy_score, ConfusionMatrixDis
 from sklearn.metrics import cohen_kappa_score
 from sklearn.model_selection import train_test_split
 
-import models 
+_import_started_at = time.perf_counter()
+print("[startup] Importing EEG-ATCNet model and preprocessing modules...", flush=True)
+import models
 from preprocess import get_data
+print(
+    "[startup] All project modules ready ({:.1f}s)".format(
+        time.perf_counter() - _import_started_at
+    ),
+    flush=True,
+)
 # from keras.utils.vis_utils import plot_model
 
 
@@ -80,12 +116,14 @@ def draw_performance_barChart(num_sub, metric, label):
     
 #%% Training 
 def train(dataset_conf, train_conf, results_path):
-    
+    print("[train] Preparing results directory: {}".format(results_path), flush=True)
     # remove the 'result' folder before training
     if os.path.exists(results_path):
         # Remove the folder and its contents
+        print("[train] Clearing previous results...", flush=True)
         shutil.rmtree(results_path)
-        os.makedirs(results_path)        
+        os.makedirs(results_path)
+    print("[train] Results directory ready.", flush=True)
 
     # Get the current 'IN' time to calculate the overall training time
     in_exp = time.time()
@@ -171,9 +209,16 @@ def train(dataset_conf, train_conf, results_path):
             filepath = filepath + '/subject-{}.weights.h5'.format(sub+1)
             
             # Create the model
+            print(
+                '[model] Building {} for subject {}...'.format(
+                    model_name, sub + 1
+                ),
+                flush=True,
+            )
             model = getModel(model_name, dataset_conf, from_logits)
             # Compile and train the model
-            model.compile(loss=CategoricalCrossentropy(from_logits=from_logits), optimizer=Adam(learning_rate=lr), metrics=['accuracy'])          
+            print('[model] Compiling model...', flush=True)
+            model.compile(loss=CategoricalCrossentropy(from_logits=from_logits), optimizer=Adam(learning_rate=lr), metrics=['accuracy'])
 
             # model.summary()
             # plot_model(model, to_file='plot_model.png', show_shapes=True, show_layer_names=True)
@@ -184,9 +229,17 @@ def train(dataset_conf, train_conf, results_path):
                 ReduceLROnPlateau(monitor="val_loss", factor=0.90, patience=20, verbose=0, min_lr=0.0001),  
                 # EarlyStopping(monitor='val_loss', verbose=1, mode='min', patience=patience)
             ]
+            print(
+                '[train] Starting model.fit: train_samples={} | '
+                'val_samples={} | batch_size={} | epochs={}'.format(
+                    X_train.shape[0], X_val.shape[0], batch_size, epochs
+                ),
+                flush=True,
+            )
             history = model.fit(X_train, y_train_onehot, validation_data=(X_val, y_val_onehot),
                                 epochs=epochs, batch_size=batch_size,
                                 callbacks=callbacks, verbose=verbose)
+            print('[train] model.fit completed.', flush=True)
            
             # Evaluate the performance of the trained model based on the validation data
             # Here we load the Trained weights from the file saved in the hard 
@@ -506,9 +559,9 @@ def run(args=None):
 
     print("Dataset: {} | model: {} | LOSO: {}".format(
         dataset, args.model, args.loso
-    ))
-    print("Data path: {}".format(data_path))
-    print("Results path: {}".format(results_path))
+    ), flush=True)
+    print("Data path: {}".format(data_path), flush=True)
+    print("Results path: {}".format(results_path), flush=True)
 
     # Train the model
     if args.mode in ("train", "train-test"):

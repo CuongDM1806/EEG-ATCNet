@@ -54,7 +54,14 @@ def load_data_LOSO (data_path, subject, dataset):
     X_train, y_train = [], []
     for sub in range (0,9):
         path = data_path+'s' + str(sub+1) + '/'
-        
+        role = 'target/test' if sub == subject else 'source/train'
+        print(
+            '[data] Loading subject {}/9 ({}) from {}'.format(
+                sub + 1, role, path
+            ),
+            flush=True,
+        )
+
         if (dataset == 'BCI2a'):
             X1, y1 = load_BCI2a_data(path, sub+1, True)
             X2, y2 = load_BCI2a_data(path, sub+1, False)
@@ -67,6 +74,12 @@ def load_data_LOSO (data_path, subject, dataset):
         
         X = np.concatenate((X1, X2), axis=0)
         y = np.concatenate((y1, y2), axis=0)
+        print(
+            '[data] Subject {} loaded: session_T={} | session_E={} | total={}'.format(
+                sub + 1, X1.shape[0], X2.shape[0], X.shape[0]
+            ),
+            flush=True,
+        )
                    
         if (sub == subject):
             X_test = X
@@ -78,6 +91,12 @@ def load_data_LOSO (data_path, subject, dataset):
             X_train = np.concatenate((X_train, X), axis=0)
             y_train = np.concatenate((y_train, y), axis=0)
 
+    print(
+        '[data] LOSO fold assembled: source={} | target={}'.format(
+            X_train.shape, X_test.shape
+        ),
+        flush=True,
+    )
     return X_train, y_train, X_test, y_test
 
 
@@ -320,7 +339,13 @@ def standardize_data(X_train, X_test, channels):
 
 #%%
 def get_data(path, subject, dataset = 'BCI2a', classes_labels = 'all', LOSO = False, isStandard = True, isShuffle = True):
-    
+    print(
+        '[data] get_data: dataset={} | held_out_subject={} | LOSO={} | '
+        'standardize={} | shuffle={}'.format(
+            dataset, subject + 1, LOSO, isStandard, isShuffle
+        ),
+        flush=True,
+    )
     # Load and split the dataset into training and testing 
     if LOSO:
         """ Loading and Dividing of the dataset based on the 
@@ -348,6 +373,7 @@ def get_data(path, subject, dataset = 'BCI2a', classes_labels = 'all', LOSO = Fa
 
     # shuffle the data 
     if isShuffle:
+        print('[data] Shuffling source and target trials...', flush=True)
         X_train, y_train = shuffle(X_train, y_train,random_state=42)
         X_test, y_test = shuffle(X_test, y_test,random_state=42)
 
@@ -362,7 +388,19 @@ def get_data(path, subject, dataset = 'BCI2a', classes_labels = 'all', LOSO = Fa
     
     # Standardize the data
     if isStandard:
+        print(
+            '[data] Standardizing {} EEG channels...'.format(N_ch),
+            flush=True,
+        )
         X_train, X_test = standardize_data(X_train, X_test, N_ch)
+        print('[data] Standardization completed.', flush=True)
 
+    print(
+        '[data] Final tensors: X_train={} | y_train={} | X_test={} | y_test={}'.format(
+            X_train.shape, y_train_onehot.shape,
+            X_test.shape, y_test_onehot.shape,
+        ),
+        flush=True,
+    )
     return X_train, y_train, y_train_onehot, X_test, y_test, y_test_onehot
 
