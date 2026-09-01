@@ -148,10 +148,14 @@ def train(dataset_conf, train_conf, results_path):
     model_name = train_conf.get('model')
     from_logits = train_conf.get('from_logits')
     verbose = train_conf.get('verbose', 2)
+    evaluate_target = train_conf.get('evaluate_target', False)
 
     # Initialize variables
     acc = np.zeros((n_sub, n_train))
     kappa = np.zeros((n_sub, n_train))
+    target_acc = np.full((n_sub, n_train), np.nan)
+    target_kappa = np.full((n_sub, n_train), np.nan)
+    partial_results_path = results_path + '/partial target test results.csv'
     
     # Iteration over subjects 
     # for sub in range(n_sub-1, n_sub): # (num_sub): for all subjects, (i-1,i): for the ith subject.
@@ -166,7 +170,7 @@ def train(dataset_conf, train_conf, results_path):
         # Loading and standardizing eight source subjects can take a while in
         # LOSO mode, so report progress before the first epoch starts.
         print('Loading and preprocessing LOSO fold...', flush=True)
-        X_train, _, y_train_onehot, _, _, _ = get_data(
+        X_train, _, y_train_onehot, X_test, _, y_test_onehot = get_data(
             data_path, sub, dataset, LOSO = LOSO, isStandard = isStandard)
         print(
             'Loaded source pool: X={} | y={}'.format(
@@ -263,6 +267,71 @@ def train(dataset_conf, train_conf, results_path):
             info = info + 'valid_acc: {:.4f}   valid_loss: {:.3f}'.format(acc[sub, train], min(history.history['val_loss']))
             print(info)
             log_write.write(info +'\n')
+            log_write.flush()
+
+            # In train-test mode, evaluate the held-out target immediately
+            # after this fold. The target metrics are reporting-only: model
+            # selection still uses source validation loss above.
+            if evaluate_target:
+                print(
+                    '[test] Evaluating held-out target subject {} now...'.format(
+                        sub + 1
+                    ),
+                    flush=True,
+                )
+                inference_started_at = time.time()
+                target_predictions = model.predict(
+                    X_test,
+                    batch_size=batch_size,
+                    verbose=1 if verbose else 0,
+                )
+                inference_ms = (
+                    (time.time() - inference_started_at) / X_test.shape[0] * 1000
+                )
+
+                if from_logits:
+                    target_predictions = tf.nn.softmax(
+                        target_predictions
+                    ).numpy()
+
+                target_predictions = target_predictions.argmax(axis=-1)
+                target_labels = y_test_onehot.argmax(axis=-1)
+                target_acc[sub, train] = accuracy_score(
+                    target_labels, target_predictions
+                )
+                target_kappa[sub, train] = cohen_kappa_score(
+                    target_labels, target_predictions
+                )
+                target_info = (
+                    '[test] Target S{} | seed {} | samples={} | '
+                    'acc={:.2f}% | kappa={:.3f} | {:.2f} ms/trial'
+                ).format(
+                    sub + 1,
+                    train + 1,
+                    X_test.shape[0],
+                    target_acc[sub, train] * 100,
+                    target_kappa[sub, train],
+                    inference_ms,
+                )
+                print(target_info, flush=True)
+                log_write.write(target_info + '\n')
+                log_write.flush()
+
+                # Rewrite a compact partial table after every completed fold,
+                # so completed target results survive an interrupted runtime.
+                with open(partial_results_path, 'w') as partial_results:
+                    partial_results.write('subject,seed,accuracy,kappa\n')
+                    for completed_sub in range(n_sub):
+                        for completed_run in range(n_train):
+                            if not np.isnan(target_acc[completed_sub, completed_run]):
+                                partial_results.write(
+                                    '{},{},{:.6f},{:.6f}\n'.format(
+                                        completed_sub + 1,
+                                        completed_run + 1,
+                                        target_acc[completed_sub, completed_run],
+                                        target_kappa[completed_sub, completed_run],
+                                    )
+                                )
             # If current training run is better than previous runs, save the history.
             if(BestSubjAcc < acc[sub, train]):
                  BestSubjAcc = acc[sub, train]
@@ -272,6 +341,22 @@ def train(dataset_conf, train_conf, results_path):
         best_run = np.argmax(acc[sub,:])
         filepath = '/saved models/run-{}/subject-{}.weights.h5'.format(best_run+1, sub+1)+'\n'
         best_models.write(filepath)
+        best_models.flush()
+
+        if evaluate_target:
+            completed_target_acc = target_acc[:sub + 1]
+            completed_target_kappa = target_kappa[:sub + 1]
+            partial_info = (
+                '[test] Partial LOSO after S{}: mean_acc={:.2f}% | '
+                'mean_kappa={:.3f}'
+            ).format(
+                sub + 1,
+                np.nanmean(completed_target_acc) * 100,
+                np.nanmean(completed_target_kappa),
+            )
+            print(partial_info, flush=True)
+            log_write.write(partial_info + '\n')
+            log_write.flush()
 
         # Plot Learning curves 
         if (LearnCurves == True):
@@ -300,6 +385,24 @@ def train(dataset_conf, train_conf, results_path):
     info = info + ' min\n---------------------------------\n'
     print(info)
     log_write.write(info+'\n')
+
+    if evaluate_target:
+        target_info = '\n---------------------------------\n'
+        target_info += 'Immediate target test performance:\n'
+        target_info += '---------------------------------\n'
+        for run in range(n_train):
+            target_info += 'Seed {}: '.format(run + 1)
+            for sub in range(n_sub):
+                target_info += 'S{}={:.2f}%  '.format(
+                    sub + 1, target_acc[sub, run] * 100
+                )
+            target_info += 'mean={:.2f}% | kappa={:.3f}\n'.format(
+                np.nanmean(target_acc[:, run]) * 100,
+                np.nanmean(target_kappa[:, run]),
+            )
+        target_info += '---------------------------------\n'
+        print(target_info, flush=True)
+        log_write.write(target_info + '\n')
 
     # Close open files 
     best_models.close()   
@@ -555,7 +658,8 @@ def run(args=None):
     train_conf = { 'batch_size': args.batch_size, 'epochs': args.epochs,
                   'patience': args.patience, 'lr': args.lr, 'n_train': args.runs,
                   'LearnCurves': args.learn_curves, 'from_logits': False,
-                  'model': args.model, 'verbose': args.verbose}
+                  'model': args.model, 'verbose': args.verbose,
+                  'evaluate_target': args.mode == 'train-test'}
 
     print("Dataset: {} | model: {} | LOSO: {}".format(
         dataset, args.model, args.loso
@@ -568,7 +672,7 @@ def run(args=None):
         train(dataset_conf, train_conf, results_path)
 
     # Evaluate the model based on the weights saved in the '/results' folder
-    if args.mode in ("test", "train-test"):
+    if args.mode == "test":
         model = getModel(train_conf.get('model'), dataset_conf)
         test(model, dataset_conf, results_path)
 

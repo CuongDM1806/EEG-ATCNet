@@ -193,7 +193,11 @@ python -u main_TrainValTest.py \
 Use `python main_TrainValTest.py --help` to list all options. In LOSO mode,
 both sessions of the held-out subject form the test fold, while both sessions
 of the other eight subjects form the training pool. No held-out-subject data
-is used for training.
+is used for training. With `--mode train-test`, each held-out subject is tested
+immediately after its fold finishes (train S1 fold, test S1, then continue to
+S2). Partial target metrics are continuously saved to
+`partial target test results.csv`. Use `--mode test` to evaluate an existing
+complete set of checkpoints without training.
 
 ---
 
